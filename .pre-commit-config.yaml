@@ -1,0 +1,15 @@
+# Hooks that run before every commit. Installed by workstation/setup-mac.sh
+# (or by hand: pre-commit install). The tools come from workstation/mise.toml.
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (block secrets)
+        entry: gitleaks git --pre-commit --staged --redact --verbose
+        language: system
+        pass_filenames: false
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        types: [shell]

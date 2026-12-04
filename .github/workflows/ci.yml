@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Tools, shell scripts and secrets
+    runs-on: ubuntu-latest
+    env:
+      # Same exact tool versions as the MacBooks.
+      MISE_GLOBAL_CONFIG_FILE: ${{ github.workspace }}/workstation/mise.toml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install the tools from workstation/mise.toml (fails if a version does not exist)
+        uses: jdx/mise-action@v2
+      - name: shellcheck
+        run: git ls-files '*.sh' | xargs shellcheck
+      - name: Scan the whole git history for secrets
+        run: gitleaks git --redact --verbose .
+      - name: The pre-commit hook blocks a fake secret
+        run: ./tests/gitleaks-hook.test.sh
+
+  brewfile:
+    name: Brewfile is valid
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the Brewfile entries
+        run: brew bundle list --all --file workstation/Brewfile
