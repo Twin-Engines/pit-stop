@@ -1,0 +1,10 @@
+# Apps and base tools for every Twin Engine MacBook. Installed by workstation/setup-mac.sh.
+# Command-line tools with exact versions are in workstation/mise.toml, not here.
+# Tools that are already installed are skipped, not installed twice.
+
+brew "mise"                    # installs the exact versions from mise.toml
+brew "git"                     # version checked by workstation/versions.sh
+
+# Skipped when Docker Desktop was installed by hand (not with brew).
+cask "docker-desktop" unless File.exist?("/Applications/Docker.app")
+cask "tailscale-app"           # access to the cluster PC (TWIN-12, TWIN-13)
