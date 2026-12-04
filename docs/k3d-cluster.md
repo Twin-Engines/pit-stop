@@ -5,45 +5,53 @@
 
 There are two roles:
 
-- **Cluster host**: the Linux machine (or WSL2 on Windows) that runs the cluster.
-- **Workstation**: any computer that manages the cluster remotely with `kubectl`.
+- **PC**: the Windows PC that runs the cluster, inside WSL2 (Ubuntu).
+- **Laptops**: both MacBooks, which manage the cluster remotely with `kubectl` over Tailscale.
+
+Do it in this order: **Part 1** on the PC, then **Part 2** on **each** laptop, then **Part 3** to check everything.
 
 | Script | Where | What it does |
 |---|---|---|
-| `cluster/k3d/setup-host.sh` | host | Turns on automatic security updates (once) |
-| `cluster/k3d/cluster.sh` | host | Creates, deletes, recreates the cluster; prints its kubeconfig |
-| `cluster/k3d/measure-idle.sh` | host | Measures idle CPU and memory |
-| `cluster/k3d/fetch-kubeconfig.sh` | workstation | Copies the kubeconfig from the host |
+| `cluster/k3d/setup-host.sh` | PC | Turns on automatic security updates (once) |
+| `cluster/k3d/cluster.sh` | PC | Creates, deletes, recreates the cluster; prints its kubeconfig |
+| `cluster/k3d/measure-idle.sh` | PC | Measures idle CPU and memory |
+| `cluster/k3d/fetch-kubeconfig.sh` | laptop | Copies the kubeconfig from the PC |
 
 ---
 
-## Part 1: Cluster host
+## Part 1: PC (inside WSL2 Ubuntu)
 
-### 1. Install the tools (once)
+Every command in this part runs in the Ubuntu terminal of WSL2, not in Windows PowerShell.
 
-On Ubuntu (also inside WSL2):
+### 1. Turn on systemd (once)
+
+Automatic updates and the SSH server need systemd. Add this to `/etc/wsl.conf`
+(`sudo nano /etc/wsl.conf`):
+
+```ini
+[boot]
+systemd=true
+```
+
+Then in **Windows PowerShell** run `wsl --shutdown` and open Ubuntu again.
+Check: `ps -p 1 -o comm=` prints `systemd`.
+
+### 2. Install the tools (once)
 
 ```bash
-sudo apt update && sudo apt install -y git python3 curl
+sudo apt update && sudo apt install -y git python3 curl openssh-server
 
 # Docker
 curl -fsSL https://get.docker.com | sh
-sudo usermod -aG docker $USER          # then log out and back in
+sudo usermod -aG docker $USER          # then close Ubuntu and open it again
 
 # k3d and kubectl
 curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
 sudo snap install kubectl --classic
 
-# Tailscale
+# Tailscale (inside WSL2, so WSL2 gets its own Tailscale name and IP)
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
-```
-
-**WSL2 only:** systemd must be on. Add this to `/etc/wsl.conf`, then run `wsl --shutdown` in Windows and open Ubuntu again:
-
-```ini
-[boot]
-systemd=true
 ```
 
 Check that everything works:
@@ -55,30 +63,43 @@ kubectl version --client
 tailscale status
 ```
 
-### 2. Download the code
+### 3. Turn on SSH, so the laptops can connect (once)
+
+```bash
+sudo systemctl enable --now ssh
+whoami                     # your Ubuntu user name
+tailscale status | head -1 # the first line shows this PC's Tailscale IP and name
+```
+
+Send the **user name** and the **Tailscale name** to whoever sets up a laptop. Part 2 calls
+them `<user>` and `<pc-name>`.
+
+### 4. Download the code (once)
 
 ```bash
 git clone https://github.com/Twin-Engines/pit-stop.git ~/pit-stop
 cd ~/pit-stop
 ```
 
+Until the pull request is merged into `main`, also run `git checkout twin-13-k3d-cluster`.
 To get the latest version later: `cd ~/pit-stop && git pull`.
 
-### 3. Turn on security updates (once)
+### 5. Turn on security updates (once)
 
 ```bash
 sudo ./cluster/k3d/setup-host.sh
 ```
 
-### 4. Create the cluster
+### 6. Create the cluster
 
 ```bash
 ./cluster/k3d/cluster.sh create
 ```
 
 It takes under 3 minutes and ends with `cluster 'twin' ready in …s` and a list of three nodes.
+**Write down the time**: Part 3 needs it.
 
-### 5. Everyday commands
+### Everyday commands
 
 ```bash
 ./cluster/k3d/cluster.sh status       # are the 3 nodes Ready?
@@ -87,34 +108,87 @@ It takes under 3 minutes and ends with `cluster 'twin' ready in …s` and a list
 ./cluster/k3d/measure-idle.sh         # idle CPU/memory table
 ```
 
-After `recreate`, workstations must fetch the kubeconfig again (step 2 below).
+After `recreate`, each laptop must fetch the kubeconfig again (Part 2, step 4).
 
 ---
 
-## Part 2: Workstation
+## Part 2: Each laptop (do it on both MacBooks)
 
-### 1. Requirements
+You need `<user>` and `<pc-name>` from Part 1, step 3.
 
-- `kubectl` installed (macOS: `brew install kubectl`)
-- Tailscale running, in the same tailnet as the host
-- SSH access to the host with your key
-- This repository cloned
-
-### 2. Get access to the cluster
+### 1. Install kubectl and Tailscale (once)
 
 ```bash
-./cluster/k3d/fetch-kubeconfig.sh <user>@<host-tailscale-name>
-export KUBECONFIG=~/.kube/twin.yaml
-kubectl get nodes
+brew install kubectl
+brew install --cask tailscale
 ```
 
-You should see three nodes in `Ready` state. Add the `export` line to `~/.zshrc` to keep it.
+Open Tailscale and log in to the **same tailnet** as the PC. Check that the PC is in the list:
+
+```bash
+tailscale status
+```
+
+(`kubectl` may already be installed with Docker Desktop: `kubectl version --client`.)
+
+### 2. Let the laptop log in to the PC with SSH (once)
+
+```bash
+ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519     # create a key if you have none
+ssh-copy-id <user>@<pc-name>                          # asks for the Ubuntu password once
+ssh <user>@<pc-name> echo ok                          # must print "ok" with no password
+```
+
+### 3. Download the code (once)
+
+```bash
+git clone https://github.com/Twin-Engines/pit-stop.git ~/Developer/TwinEngine/pit-stop
+cd ~/Developer/TwinEngine/pit-stop
+```
+
+(Skip this if you have it already; run `git pull` instead.)
+
+### 4. Get access to the cluster
+
+```bash
+./cluster/k3d/fetch-kubeconfig.sh <user>@<pc-name>
+```
+
+It saves `~/.kube/twin.yaml` and prints the three nodes. To use it in every terminal,
+add this line to `~/.zshrc` and open a new terminal:
+
+```bash
+export KUBECONFIG=~/.kube/twin.yaml
+```
 
 The kubeconfig gives full access to the cluster: never commit it or share it.
 
 ---
 
-## Try it without a host
+## Part 3: Check that everything works
+
+Each line is one acceptance criterion of TWIN-13. Tick it when it passes.
+
+| # | Where | Run | Passes when |
+|---|---|---|---|
+| 1 | PC | `./cluster/k3d/cluster.sh create` | It ends with `ready in …s` under 180 s |
+| 2 | Laptop 1 | `kubectl get nodes` | 3 nodes, all `Ready`, no certificate error |
+| 3 | Laptop 2 | `kubectl get nodes` | 3 nodes, all `Ready`, no certificate error |
+| 4 | Laptop | the certificate command below | It lists the PC's Tailscale name and IP |
+| 5 | PC | `./cluster/k3d/cluster.sh recreate` | It finishes with no manual step; then step 4 of Part 2 on a laptop works again |
+| 6 | PC | `systemctl is-active unattended-upgrades` and `apt-config dump \| grep Periodic` | `active`, and `Update-Package-Lists "1"` and `Unattended-Upgrade "1"` |
+| 7 | PC | `./cluster/k3d/measure-idle.sh`, 5 minutes after `create` | Paste its output in [Idle usage](#idle-usage) below |
+
+Certificate command (check 4), on a laptop:
+
+```bash
+openssl s_client -connect <pc-name>:6443 </dev/null 2>/dev/null \
+  | openssl x509 -noout -ext subjectAltName
+```
+
+---
+
+## Try it without the PC
 
 On any machine with Docker, k3d and kubectl:
 
@@ -132,8 +206,13 @@ TWIN_TS_NAME=localhost TWIN_TS_IP=127.0.0.1 ./cluster/k3d/cluster.sh create
 | `Docker is not running` | Start Docker (`sudo systemctl start docker`) |
 | `cluster 'twin' already exists` | Use `recreate` |
 | `could not read Tailscale IP/name` | Run `sudo tailscale up` |
-| Certificate error in `kubectl` | Fetch the kubeconfig again |
-| `warning: systemd is not running` | WSL2: enable systemd (Part 1, step 1) |
+| `warning: systemd is not running` | Turn on systemd (Part 1, step 1) |
+| `ssh: Could not resolve hostname` | Tailscale is off on the laptop or the PC; check `tailscale status` on both |
+| `Connection refused` on SSH | On the PC: `sudo systemctl enable --now ssh` |
+| `ssh` asks for a password every time | Run `ssh-copy-id` again (Part 2, step 2) |
+| `did not receive a valid kubeconfig` | The cluster is not running, or the repo is not at `~/pit-stop` on the PC (set `PIT_STOP_DIR`) |
+| Certificate error in `kubectl` | The cluster was recreated: run Part 2, step 4 again |
+| `kubectl` times out | The PC is asleep or WSL2 is closed: open Ubuntu on the PC |
 
 ## Idle usage
 
