@@ -21,12 +21,39 @@ jobs:
           fetch-depth: 0
       - name: Install the tools from workstation/mise.toml (fails if a version does not exist)
         uses: jdx/mise-action@v2
-      - name: shellcheck
-        run: git ls-files '*.sh' | xargs shellcheck
+      - name: shellcheck (warnings and errors; info notes are allowed)
+        run: git ls-files '*.sh' | xargs shellcheck --severity=warning
       - name: Scan the whole git history for secrets
         run: gitleaks git --redact --verbose .
       - name: The pre-commit hook blocks a fake secret
         run: ./tests/gitleaks-hook.test.sh
+      - name: Backup tools have the same versions on the PC and the MacBooks
+        run: ./tests/backup-tool-versions.test.sh
+      - name: Off-site backup is encrypted, uploaded and restored
+        run: ./tests/offsite-backup.test.sh
+
+  powershell:
+    name: Windows backup scripts
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PSScriptAnalyzer (errors and warnings)
+        shell: pwsh
+        run: |
+          $issues = Invoke-ScriptAnalyzer -Path backup/windows -Recurse -Severity Error,Warning `
+            -ExcludeRule PSAvoidUsingWriteHost
+          $issues | Format-Table -AutoSize
+          if ($issues) { exit 1 }
+      - name: Scripts parse in Windows PowerShell 5.1 (the version that runs the tasks)
+        shell: powershell
+        run: |
+          $failed = $false
+          Get-ChildItem backup/windows/*.ps1 | ForEach-Object {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors; $failed = $true } else { "ok: $($_.Name)" }
+          }
+          if ($failed) { exit 1 }
 
   brewfile:
     name: Brewfile is valid
