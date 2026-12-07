@@ -1,0 +1,7 @@
+# Tools for the backup scripts on the PC (WSL2), at the same versions as the
+# MacBooks (workstation/mise.toml). tests/backup-tool-versions.test.sh checks they match.
+
+[tools]
+age    = "1.4.0"
+sops   = "3.13.3"
+rclone = "1.76.0"

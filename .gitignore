@@ -41,3 +41,4 @@ terraform.rc
 # Misc
 *.log
 tmp/
+backup/rclone.plain.ini

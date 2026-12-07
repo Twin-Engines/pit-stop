@@ -1,0 +1,9 @@
+# age public keys that can decrypt the backups and the secrets (backup/*.enc.*).
+# One key per line, with a comment saying whose it is. Public keys are safe to commit.
+# After a change: ./backup/secrets.sh sync   (rewrites .sops.yaml and re-encrypts the secrets)
+#
+# Add here:
+#   - Alexandra's laptop   (./backup/secrets.sh new-key)
+#   - Diana's laptop       (./backup/secrets.sh new-key)
+#   - the PC               (printed by ./backup/install-wsl.sh)
+#   - the spare key        (./backup/secrets.sh spare-key, kept in a password manager)
