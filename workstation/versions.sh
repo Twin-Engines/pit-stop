@@ -31,6 +31,8 @@ raw_version() {
     gitleaks)   gitleaks version ;;
     pre-commit) pre-commit --version ;;
     shellcheck) shellcheck --version | grep '^version:' ;;
+    sops)       sops --version --disable-version-check ;;
+    rclone)     rclone version ;;
     *)          "$1" --version ;;
   esac
 }

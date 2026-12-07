@@ -22,6 +22,10 @@ Tools and versions (from `workstation/mise.toml`):
 | uv | 0.13.13 | | pre-commit | 4.7.0 |
 | Java (Temurin) | 21.0.13.1 | | shellcheck | 0.12.0 |
 | git (Homebrew) | 2.56.1 | | Docker Desktop | updates itself |
+| age | 1.4.0 | | sops | 3.13.3 |
+| rclone | 1.76.0 | | | |
+
+age, sops and rclone are for the backups and secrets (see `docs/backups.md`).
 
 ---
 
