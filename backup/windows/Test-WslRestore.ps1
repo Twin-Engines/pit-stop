@@ -22,9 +22,13 @@ $installDir = Join-Path $Destination "restore-test"
 # Windows PowerShell 5.1 turns stderr of a native command into an error when
 # $ErrorActionPreference is Stop, so cleanup calls run with Continue.
 function Remove-TestDistro {
+  [CmdletBinding(SupportsShouldProcess)]
+  param()
   $ErrorActionPreference = "Continue"
-  wsl.exe --unregister $TestName *> $null
-  if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+  if ($PSCmdlet.ShouldProcess($TestName, "Unregister the test WSL distribution")) {
+    wsl.exe --unregister $TestName *> $null
+    if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+  }
 }
 
 $export = Get-ChildItem -Path $Destination -Filter "$Distro-*.vhdx" |
