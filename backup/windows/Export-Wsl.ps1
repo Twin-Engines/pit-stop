@@ -1,61 +1,71 @@
 <#
 .SYNOPSIS
-  Weekly export of the WSL2 distribution to the HDD, keeping the newest exports.
+  Restore test: import the newest WSL2 export under a test name, time it, check it, remove it.
 
 .DESCRIPTION
-  Stops the distribution (the cluster pauses for a few minutes), exports it as a
-  .vhdx file, deletes old exports beyond -Keep, and starts the distribution again.
-  Run by the "Twin WSL weekly export" scheduled task (see Install-Tasks.ps1).
+  The real distribution is not touched. The result (date, file, seconds, OK/FAILED)
+  is added to restore-tests.csv next to the exports, as evidence for the monthly test.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File C:\TwinEngine\backup\Export-Wsl.ps1 -Distro Ubuntu -Destination D:\Backups\wsl
+  powershell -ExecutionPolicy Bypass -File C:\TwinEngine\backup\Test-WslRestore.ps1 -Destination D:\Backups\wsl
 #>
 param(
   [string]$Distro = "Ubuntu",
   [string]$Destination = "D:\Backups\wsl",
-  [int]$Keep = 4
+  [string]$TestName = "TwinRestoreTest"
 )
 
 $ErrorActionPreference = "Stop"
-New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-$log = Join-Path $Destination "export.log"
+$csv = Join-Path $Destination "restore-tests.csv"
+$installDir = Join-Path $Destination "restore-test"
 
-function Write-Log([string]$Message) {
-  $line = "{0:yyyy-MM-dd HH:mm:ss} {1}" -f (Get-Date), $Message
-  Add-Content -Path $log -Value $line
-  Write-Output $line
+# Windows PowerShell 5.1 turns stderr of a native command into an error when
+# $ErrorActionPreference is Stop, so cleanup calls run with Continue.
+function Remove-TestDistro {
+  [CmdletBinding(SupportsShouldProcess)]
+  param()
+  $ErrorActionPreference = "Continue"
+  if ($PSCmdlet.ShouldProcess($TestName, "Unregister the test WSL distribution")) {
+    wsl.exe --unregister $TestName *> $null
+    if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+  }
 }
 
-$file = Join-Path $Destination ("{0}-{1:yyyy-MM-dd}.vhdx" -f $Distro, (Get-Date))
+$export = Get-ChildItem -Path $Destination -Filter "$Distro-*.vhdx" |
+  Sort-Object Name -Descending | Select-Object -First 1
+if (-not $export) { throw "no export found in $Destination (run Export-Wsl.ps1 first)" }
 
+$result = "FAILED"
+$seconds = 0
 try {
-  Write-Log "stopping $Distro"
-  wsl.exe --terminate $Distro
+  Remove-TestDistro   # leftovers from an earlier test that was interrupted
 
-  Write-Log "exporting to $file"
+  Write-Output "importing $($export.Name) as $TestName ..."
   $timer = [Diagnostics.Stopwatch]::StartNew()
-  wsl.exe --export $Distro $file --format vhd
-  if ($LASTEXITCODE -ne 0) { throw "wsl --export exited with code $LASTEXITCODE" }
+  wsl.exe --import $TestName $installDir $export.FullName --vhd
+  if ($LASTEXITCODE -ne 0) { throw "wsl --import exited with code $LASTEXITCODE" }
   $timer.Stop()
+  $seconds = [int]$timer.Elapsed.TotalSeconds
 
-  $sizeGb = (Get-Item $file).Length / 1GB
-  Write-Log ("OK exported {0:N1} GB in {1:N0} s" -f $sizeGb, $timer.Elapsed.TotalSeconds)
-
-  # Keep only the newest $Keep exports (file names sort by date).
-  Get-ChildItem -Path $Destination -Filter "$Distro-*.vhdx" |
-    Sort-Object Name -Descending |
-    Select-Object -Skip $Keep |
-    ForEach-Object {
-      Write-Log "deleting old export $($_.Name)"
-      Remove-Item -Path $_.FullName -Force
-    }
+  # The restored system must start and contain the repository and Docker.
+  $check = wsl.exe -d $TestName -- sh -c "grep PRETTY_NAME /etc/os-release && ls -d /home/*/pit-stop && command -v docker"
+  if ($LASTEXITCODE -ne 0) { throw "the restored system did not pass the check" }
+  Write-Output $check
+  $result = "OK"
 }
 catch {
-  Write-Log "FAILED: $($_.Exception.Message)"
-  exit 1
+  Write-Output "FAILED: $($_.Exception.Message)"
 }
 finally {
-  # Start the distribution (and with it Docker and the cluster) again.
-  Write-Log "starting $Distro again"
-  Start-ScheduledTask -TaskName "Twin WSL keep-alive" -ErrorAction SilentlyContinue
+  Remove-TestDistro
 }
+
+[pscustomobject]@{
+  Date    = Get-Date -Format "yyyy-MM-dd HH:mm"
+  Export  = $export.Name
+  Seconds = $seconds
+  Result  = $result
+} | Export-Csv -Path $csv -Append -NoTypeInformation
+
+Write-Output ("restore test {0}: {1} s, recorded in {2}" -f $result, $seconds, $csv)
+if ($result -ne "OK") { exit 1 }
