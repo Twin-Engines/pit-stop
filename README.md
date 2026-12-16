@@ -2,7 +2,7 @@
 
 **The pit stop every service makes before production: tests, security scans, GitOps deploys, automatic rollback.**
 
-The platform behind every Twin Engine project. Work in progress, starting December 2026.
+The platform behind every Twin Engines project. Work in progress, starting December 2026.
 
 ## What runs on it
 
@@ -13,4 +13,4 @@ The platform behind every Twin Engine project. Work in progress, starting Decemb
 
 ## Team
 
-Built by **Twin Engine**: [Nistor Alexndra](https://github.com/alexandranstr) · [Pădureț Diana](https://github.com/dianapaduret)
+Built by **Twin Engines**: [Nistor Alexandra](https://github.com/alexandranstr) · [Pădureț Diana](https://github.com/dianapaduret)
