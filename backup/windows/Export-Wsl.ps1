@@ -43,3 +43,19 @@ try {
 
   # Keep only the newest $Keep exports (file names sort by date).
   Get-ChildItem -Path $Destination -Filter "$Distro-*.vhdx" |
+      Sort-Object Name -Descending |
+    Select-Object -Skip $Keep |
+    ForEach-Object {
+      Write-BackupLog "deleting old export $($_.Name)"
+      Remove-Item -Path $_.FullName -Force
+    }
+}
+catch {
+  Write-BackupLog "FAILED: $($_.Exception.Message)"
+  exit 1
+}
+finally {
+  # Start the distribution (and with it Docker and the cluster) again.
+  Write-BackupLog "starting $Distro again"
+  Start-ScheduledTask -TaskName "Twin WSL keep-alive" -ErrorAction SilentlyContinue
+}
